@@ -12,7 +12,7 @@ Switzerland.
 
 The package needs **Umbraco 17 or later** and targets **.NET 10**. You also need
 a Pulse Analytics account with a site registered for the same domain. The free
-plan is enough to start: it covers one site and 10,000 events a month, and you
+plan is enough to start: it covers 5 sites and 10,000 events a month, and you
 do not need a card.
 
 See "Why Umbraco 17" below for how that floor was chosen and how to verify it
