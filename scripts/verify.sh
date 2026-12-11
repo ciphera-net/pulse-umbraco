@@ -17,6 +17,11 @@
 #   ./scripts/verify.sh --mutate   # ALSO proves the backoffice guard can fail
 #   ./scripts/verify.sh --keep     # skip teardown, for debugging
 #
+# Since 1.2.0 it also checks the Server option (Pulse Community Edition): empty
+# gives the same tag byte for byte, set gives <server>/script.js with data-api
+# and wins over ApiOrigin, and a value that is not an https origin stops the
+# site at startup with a PulseAnalytics:Server message.
+#
 # Needs `docker` on PATH and network access (NuGet restore, the Umbraco
 # templates, the .NET SDK image). Exits non-zero if any case does not match.
 #
@@ -417,6 +422,25 @@ check "an obsolete Companion=true still gives one tag and no interactions script
   "<script defer data-domain=\"example\\.com\" src=\"$CORE\"></script>" \
   "script\\.interactions|data-no-|data-ignore-"
 
+# ── The Server option (Pulse Community Edition) ─────────────────────────────
+# 🔴 Empty must leave the tag byte for byte as it was: the same tag as the
+# "domain only" case, which sets no Server at all.
+check "an empty Server leaves the tag byte for byte as before" \
+  "PulseAnalytics__Domain=example.com PulseAnalytics__Server=" \
+  "<script defer data-domain=\"example\\.com\" src=\"$CORE\"></script>" \
+  "data-api|analytics\\.example"
+
+# Set with a trailing slash on purpose: the tag must not carry it.
+check "a self-hosted server serves the script and receives the events" \
+  "PulseAnalytics__Domain=example.com PulseAnalytics__Server=https://analytics.example.com/" \
+  "<script defer data-domain=\"example\\.com\" data-api=\"https://analytics\\.example\\.com\" src=\"https://analytics\\.example\\.com/script\\.js\"></script>" \
+  "js\\.ciphera\\.net"
+
+check "with a Server set, the server receives the events, not ApiOrigin" \
+  "PulseAnalytics__Domain=chosen.dev PulseAnalytics__ApiOrigin=https://proxy.example.com PulseAnalytics__Server=https://analytics.example.com:8443" \
+  "<script defer data-domain=\"chosen\\.dev\" data-api=\"https://analytics\\.example\\.com:8443\" src=\"https://analytics\\.example\\.com:8443/script\\.js\"></script>" \
+  "proxy|js\\.ciphera\\.net"
+
 # NOT a check() here, by design, confirmed against a real run — see the
 # house rule "prove a failure is yours before changing your code":
 # `PulseAnalyticsOptionsValidator` runs the IDENTICAL `TagBuilder.IsValidDomain`
@@ -462,6 +486,20 @@ else
     echo "    ❌ startup failed, but not with the expected PulseAnalytics:Domain message — see /work/site-badconfig.log"
     FAILURES=$((FAILURES + 1))
   fi
+fi
+
+echo "==> checking that a Server that is not an https origin refuses to start the site, loudly"
+kill_site
+run "cd /work/site && ASPNETCORE_ENVIRONMENT=Development PulseAnalytics__Server='http://analytics.example.com' timeout 20 dotnet run --no-launch-profile --urls http://127.0.0.1:5000 > /work/site-badserver.log 2>&1; echo \"exit:\$?\"" > /tmp/pulse-verify-badserver.out
+EXIT_LINE="$(tail -n1 /tmp/pulse-verify-badserver.out)"
+if [ "$EXIT_LINE" = "exit:0" ]; then
+  echo "    ❌ the site started successfully with PulseAnalytics:Server=http://analytics.example.com"
+  FAILURES=$((FAILURES + 1))
+elif run "grep -q \"PulseAnalytics:Server 'http://analytics.example.com' cannot be used\" /work/site-badserver.log"; then
+  echo "    ✅ startup refused a Server that is not an https origin, and said so"
+else
+  echo "    ❌ startup failed, but not with the expected PulseAnalytics:Server message — see /work/site-badserver.log"
+  FAILURES=$((FAILURES + 1))
 fi
 
 if [ "$MUTATE" -eq 1 ]; then

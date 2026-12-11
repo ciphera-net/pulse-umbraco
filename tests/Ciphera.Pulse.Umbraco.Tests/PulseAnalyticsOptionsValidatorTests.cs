@@ -124,6 +124,35 @@ public class PulseAnalyticsOptionsValidatorTests
     }
 
     [Fact]
+    public void Empty_server_is_valid_it_means_Pulse_Cloud()
+    {
+        Assert.True(_validator.Validate(null, new PulseAnalyticsOptions { Server = "" }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("https://analytics.example.com")]
+    [InlineData("https://analytics.example.com:8443/")]
+    public void An_https_origin_server_is_valid(string server)
+    {
+        Assert.True(_validator.Validate(null, new PulseAnalyticsOptions { Server = server }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("http://analytics.example.com")]
+    [InlineData("https://analytics.example.com/pulse")]
+    [InlineData("analytics.example.com")]
+    public void A_server_that_is_not_an_https_origin_fails_with_an_actionable_message(string server)
+    {
+        var result = _validator.Validate(null, new PulseAnalyticsOptions { Server = server });
+
+        Assert.True(result.Failed);
+        var failure = Assert.Single(result.Failures);
+        Assert.Contains("PulseAnalytics:Server", failure);
+        Assert.Contains(server, failure);
+        Assert.Contains("Enter an https address such as https://analytics.example.com. Only a port may follow the host name.", failure);
+    }
+
+    [Fact]
     public void Both_a_bad_domain_and_a_bad_api_origin_report_both_failures()
     {
         var result = _validator.Validate(null, new PulseAnalyticsOptions { Domain = "bad domain", ApiOrigin = "ftp://x" });

@@ -54,6 +54,48 @@ public class PulseAnalyticsTagHelperTests
     }
 
     [Fact]
+    public void An_empty_Server_renders_the_Pulse_Cloud_tag_byte_for_byte()
+    {
+        var sut = CreateSut(new PulseAnalyticsOptions { Domain = "example.com", Server = "" }, inPreview: false);
+        var output = CreateOutput();
+
+        sut.Process(CreateContext(), output);
+
+        Assert.Equal(
+            "<script defer data-domain=\"example.com\" src=\"https://js.ciphera.net/script.js\"></script>",
+            output.Content.GetContent());
+    }
+
+    [Fact]
+    public void Renders_the_self_hosted_tag_when_Server_is_set()
+    {
+        var sut = CreateSut(
+            new PulseAnalyticsOptions { Domain = "example.com", ApiOrigin = "https://proxy.example.com", Server = "https://analytics.example.com" },
+            inPreview: false);
+        var output = CreateOutput();
+
+        sut.Process(CreateContext(), output);
+
+        Assert.Equal(
+            "<script defer data-domain=\"example.com\" data-api=\"https://analytics.example.com\" " +
+            "src=\"https://analytics.example.com/script.js\"></script>",
+            output.Content.GetContent());
+    }
+
+    [Fact]
+    public void A_Server_that_is_not_an_https_origin_renders_nothing()
+    {
+        // The startup check refuses this value; the tag helper must still not
+        // fall back to Pulse Cloud if that check is ever bypassed.
+        var sut = CreateSut(new PulseAnalyticsOptions { Domain = "example.com", Server = "http://analytics.example.com" }, inPreview: false);
+        var output = CreateOutput();
+
+        sut.Process(CreateContext(), output);
+
+        Assert.Equal(string.Empty, output.Content.GetContent());
+    }
+
+    [Fact]
     public void The_pulse_analytics_element_itself_never_reaches_the_response()
     {
         var sut = CreateSut(new PulseAnalyticsOptions { Domain = "example.com" }, inPreview: false);

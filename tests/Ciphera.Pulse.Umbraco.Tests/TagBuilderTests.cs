@@ -140,6 +140,80 @@ public class TagBuilderTests
         Assert.Equal("example.com", TagBuilder.NormalizeDomain("example.com."));
     }
 
+    [Theory]
+    [InlineData("https://analytics.example.com", "https://analytics.example.com")]
+    [InlineData("https://analytics.example.com/", "https://analytics.example.com")]
+    [InlineData("  HTTPS://Analytics.Example.COM:8443/  ", "https://analytics.example.com:8443")]
+    [InlineData("https://192.168.1.10", "https://192.168.1.10")]
+    [InlineData("https://localhost:8443", "https://localhost:8443")]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData(null, "")]
+    public void NormalizeServer_accepts_an_https_origin_and_treats_empty_as_Pulse_Cloud(string? input, string expected)
+    {
+        Assert.Equal(expected, TagBuilder.NormalizeServer(input));
+    }
+
+    [Theory]
+    [InlineData("http://analytics.example.com")]
+    [InlineData("analytics.example.com")]
+    [InlineData("ftp://analytics.example.com")]
+    [InlineData("https://")]
+    [InlineData("https://analytics.example.com/pulse")]
+    [InlineData("https://analytics.example.com//")]
+    [InlineData("https://analytics.example.com/?a=1")]
+    [InlineData("https://analytics.example.com?a=1")]
+    [InlineData("https://analytics.example.com#top")]
+    [InlineData("https://user@analytics.example.com")]
+    [InlineData("https://analytics.example.com:")]
+    [InlineData("https://analytics.example.com:0")]
+    [InlineData("https://analytics.example.com:65536")]
+    [InlineData("https://-bad.example.com")]
+    [InlineData("https://analytics..example.com")]
+    [InlineData("https://[::1]")]
+    [InlineData("https://analytics.example.com\" onload=\"x")]
+    [InlineData("https://analytics example.com")]
+    public void NormalizeServer_refuses_anything_but_an_https_origin(string input)
+    {
+        Assert.Null(TagBuilder.NormalizeServer(input));
+    }
+
+    [Fact]
+    public void An_empty_server_leaves_the_tag_byte_for_byte_as_before()
+    {
+        Assert.Equal(
+            $"<script defer data-domain=\"example.com\" src=\"{Core}\"></script>",
+            TagBuilder.BuildScriptsHtml("example.com", "", ""));
+        Assert.Equal(
+            TagBuilder.BuildScriptsHtml("example.com", apiOrigin: "https://proxy.example.com/"),
+            TagBuilder.BuildScriptsHtml("example.com", "https://proxy.example.com/", null));
+    }
+
+    [Fact]
+    public void A_self_hosted_server_serves_the_script_and_receives_the_events()
+    {
+        Assert.Equal(
+            "<script defer data-domain=\"example.com\" data-api=\"https://analytics.example.com\" " +
+            "src=\"https://analytics.example.com/script.js\"></script>",
+            TagBuilder.BuildScriptsHtml("example.com", "", "https://analytics.example.com/"));
+    }
+
+    [Fact]
+    public void The_server_takes_precedence_over_a_custom_api_origin()
+    {
+        Assert.Equal(
+            "<script defer data-domain=\"chosen.dev\" data-api=\"https://analytics.example.com:8443\" " +
+            "src=\"https://analytics.example.com:8443/script.js\"></script>",
+            TagBuilder.BuildScriptsHtml("chosen.dev", "https://proxy.example.com", "https://analytics.example.com:8443"));
+    }
+
+    [Fact]
+    public void A_server_that_is_not_an_https_origin_builds_no_tag()
+    {
+        Assert.Equal(string.Empty, TagBuilder.BuildScriptsHtml("example.com", "", "http://analytics.example.com"));
+        Assert.Equal(string.Empty, TagBuilder.BuildScriptsHtml("example.com", "", "https://analytics.example.com/pulse"));
+    }
+
     private static int CountOccurrences(string haystack, string needle)
     {
         var count = 0;

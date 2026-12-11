@@ -69,6 +69,14 @@ public sealed class PulseAnalyticsOptionsValidator : IValidateOptions<PulseAnaly
             failures.Add("PulseAnalytics:ApiOrigin must start with http:// or https://.");
         }
 
+        if (TagBuilder.NormalizeServer(options.Server) is null)
+        {
+            failures.Add(
+                $"PulseAnalytics:Server '{options.Server}' cannot be used. " +
+                "Enter an https address such as https://analytics.example.com. Only a port may follow the host name. " +
+                "Leave it empty to use Pulse Cloud.");
+        }
+
         return failures.Count > 0
             ? ValidateOptionsResult.Fail(failures)
             : ValidateOptionsResult.Success;

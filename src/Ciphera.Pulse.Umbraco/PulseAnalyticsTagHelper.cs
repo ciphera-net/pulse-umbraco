@@ -84,7 +84,15 @@ public sealed class PulseAnalyticsTagHelper : TagHelper
             return;
         }
 
-        var html = TagBuilder.BuildScriptsHtml(options.Domain, options.ApiOrigin);
+        var html = TagBuilder.BuildScriptsHtml(options.Domain, options.ApiOrigin, options.Server);
+        if (html.Length == 0)
+        {
+            // A Server that is not an https origin. The startup check refuses
+            // one, so this is only reachable if that check is bypassed.
+            output.SuppressOutput();
+            return;
+        }
+
         output.Content.SetHtmlContent(new HtmlString(html));
     }
 
