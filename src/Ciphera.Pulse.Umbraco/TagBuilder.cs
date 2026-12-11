@@ -35,13 +35,28 @@ public static class TagBuilder
     /// A registrable hostname. Labels of letters, digits and hyphens, at
     /// least one dot, a letter-only TLD. The value lands inside an HTML
     /// attribute and this shape cannot carry a quote, a space or a bracket —
-    /// <see cref="BuildScriptsHtml"/> HTML-encodes it anyway, so this is the
+    /// <see cref="BuildScriptsHtml(string, string, string)"/> HTML-encodes it anyway, so this is the
     /// first of two guards, not the only one, the same relationship Drupal's
     /// TagBuilder has with Drupal's own attribute escaping.
     /// </summary>
     private static readonly Regex DomainPattern = new(
         @"^(?=.{1,253}$)(?!-)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The host of a self-hosted server: dot-separated labels of letters,
+    /// digits and hyphens. Looser than <see cref="DomainPattern"/> on purpose:
+    /// a server may sit on an internal name or an IPv4 address, and it does
+    /// not have to be a site registered in Pulse. It still cannot carry a
+    /// quote, a space, a bracket or a slash.
+    /// </summary>
+    private static readonly Regex ServerHostPattern = new(
+        @"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ServerOrigin = new(
+        @"^https://([^/?#@:\s]+)(?::([0-9]{1,5}))?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex SchemePrefix = new(@"^[a-z][a-z0-9+.\-]*://", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex PathOrQueryOrFragment = new(@"[/?#].*$", RegexOptions.Compiled);
@@ -64,6 +79,58 @@ public static class TagBuilder
     public static bool IsValidDomain(string domain) => DomainPattern.IsMatch(domain);
 
     /// <summary>
+    /// Normalises the address of a self-hosted Pulse server (Community
+    /// Edition). Accepts an https origin only: the scheme, a host and an
+    /// optional port. One trailing slash is dropped, and the scheme and host
+    /// are lower-cased, since both are case-insensitive. Anything else (http,
+    /// a user name, a path, a query, a fragment, a port outside 1 to 65535)
+    /// is refused.
+    /// </summary>
+    /// <returns>
+    /// An empty string when the setting is empty (Pulse Cloud), the origin
+    /// when it is valid, or <c>null</c> when it is not a valid https origin.
+    /// </returns>
+    public static string? NormalizeServer(string? input)
+    {
+        var value = (input ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (value.EndsWith('/'))
+        {
+            value = value[..^1];
+        }
+
+        var match = ServerOrigin.Match(value);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var host = match.Groups[1].Value.ToLowerInvariant();
+        if (host.Length > 253 || !ServerHostPattern.IsMatch(host))
+        {
+            return null;
+        }
+
+        var origin = "https://" + host;
+        if (match.Groups[2].Success)
+        {
+            var port = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (port < 1 || port > 65535)
+            {
+                return null;
+            }
+
+            origin += ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return origin;
+    }
+
+    /// <summary>
     /// Builds the <c>&lt;script&gt;</c> tag(s) for the given configuration.
     /// </summary>
     /// <param name="domain">
@@ -83,7 +150,38 @@ public static class TagBuilder
     /// <c>'#value' =&gt; ''</c>.
     /// </returns>
     public static string BuildScriptsHtml(string? domain, string? apiOrigin)
+        => BuildScriptsHtml(domain, apiOrigin, server: string.Empty);
+
+    /// <summary>
+    /// Builds the <c>&lt;script&gt;</c> tag, optionally for a self-hosted
+    /// Pulse server (Community Edition).
+    /// </summary>
+    /// <param name="domain">As in the two-argument overload.</param>
+    /// <param name="apiOrigin">
+    /// A custom API origin, or empty for the default. Not used when
+    /// <paramref name="server"/> is set, because that server receives the
+    /// events.
+    /// </param>
+    /// <param name="server">
+    /// The address of a self-hosted Pulse server, or empty for Pulse Cloud.
+    /// When set, the tag loads <c>&lt;server&gt;/script.js</c> and carries
+    /// <c>data-api="&lt;server&gt;"</c>.
+    /// </param>
+    /// <returns>
+    /// One <c>&lt;script&gt;</c> element, or an empty string when
+    /// <paramref name="server"/> is not a valid https origin: falling back to
+    /// Pulse Cloud would send the visits somewhere the site owner did not
+    /// choose. <see cref="PulseAnalyticsOptionsValidator"/> stops the site at
+    /// startup before configuration can carry such a value.
+    /// </returns>
+    public static string BuildScriptsHtml(string? domain, string? apiOrigin, string? server)
     {
+        var normalizedServer = NormalizeServer(server);
+        if (normalizedServer is null)
+        {
+            return string.Empty;
+        }
+
         var sb = new StringBuilder();
 
         sb.Append("<script defer");
@@ -94,13 +192,16 @@ public static class TagBuilder
             sb.Append(" data-domain=\"").Append(WebUtility.HtmlEncode(normalizedDomain)).Append('"');
         }
 
-        var api = (apiOrigin ?? string.Empty).Trim().TrimEnd('/');
+        var api = normalizedServer.Length > 0
+            ? normalizedServer
+            : (apiOrigin ?? string.Empty).Trim().TrimEnd('/');
         if (api.Length > 0)
         {
             sb.Append(" data-api=\"").Append(WebUtility.HtmlEncode(api)).Append('"');
         }
 
-        sb.Append(" src=\"").Append(ScriptUrl).Append("\"></script>");
+        var src = normalizedServer.Length > 0 ? normalizedServer + "/script.js" : ScriptUrl;
+        sb.Append(" src=\"").Append(WebUtility.HtmlEncode(src)).Append("\"></script>");
 
         return sb.ToString();
     }

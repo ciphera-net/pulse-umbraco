@@ -56,7 +56,8 @@ settings screen" below.
   "PulseAnalytics": {
     "Domain": "",
     "TrackPreview": false,
-    "ApiOrigin": ""
+    "ApiOrigin": "",
+    "Server": ""
   }
 }
 ```
@@ -66,6 +67,7 @@ settings screen" below.
 | `Domain` | empty | The domain this site is registered under in Pulse. If it is empty, the tracker falls back to the browser's own hostname, which is right for a site served on one domain. |
 | `TrackPreview` | `false` | Also fires the tracker while a content editor previews unpublished content in the backoffice. It is off by default because a preview session is not the site's audience. |
 | `ApiOrigin` | empty | Sends events through your own proxy origin. It takes a bare origin, not a full URL. |
+| `Server` | empty | Self-hosted server. Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as `https://analytics.example.com`. |
 
 Scroll depth, outbound links, file downloads, and clicks, copies and form
 submits are each switched on or off in your site's settings in Pulse
@@ -76,11 +78,32 @@ here.
 the site logs one warning at startup when it is `true`. You can remove it from
 `appsettings.json`.
 
-**A mistyped `Domain` or `ApiOrigin` fails the site's startup** with a message
+**A mistyped `Domain`, `ApiOrigin` or `Server` fails the site's startup** with a message
 naming the offending value. The bad value is not accepted, so a broken tag
 cannot ship quietly. See "A mistyped domain fails loudly, at startup" below for
 why that is the right moment for an `appsettings.json`-configured package, and
 why it is stricter than the other Pulse integrations' "rejected at save time".
+
+## Pulse Community Edition
+
+Pulse Community Edition is the version of Pulse you run on your own server. To
+send this site's visits there, set `Server` to the server's address, for
+example `https://analytics.example.com`. The tag then loads the script from
+your server and sends the events back to it:
+
+```html
+<script defer data-domain="example.com" data-api="https://analytics.example.com" src="https://analytics.example.com/script.js"></script>
+```
+
+Leave `Server` empty to use Pulse Cloud. The tag is then exactly what it was
+before this option existed.
+
+The address must start with `https://` and may end in a port. Anything else,
+such as `http://`, a path or a query, stops the site at startup with a message
+that names the value and says what to enter instead. With `Server` set, the
+package ignores `ApiOrigin`, because your server receives the events. A
+Content-Security-Policy needs your server's address in `script-src` and
+`connect-src`.
 
 ## Three things worth knowing
 

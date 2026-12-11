@@ -10,7 +10,8 @@ namespace Ciphera.Pulse.Umbraco;
 ///   "PulseAnalytics": {
 ///     "Domain": "example.com",
 ///     "TrackPreview": false,
-///     "ApiOrigin": ""
+///     "ApiOrigin": "",
+///     "Server": ""
 ///   }
 /// }
 /// </code>
@@ -65,4 +66,15 @@ public sealed class PulseAnalyticsOptions
     /// set up.
     /// </summary>
     public string ApiOrigin { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Self-hosted server. Leave this empty to use Pulse Cloud. If you run
+    /// Pulse Community Edition, enter your server's address, such as
+    /// <c>https://analytics.example.com</c>. When set, the tag loads
+    /// <c>&lt;server&gt;/script.js</c> and sends the events to the same
+    /// address, so <see cref="ApiOrigin"/> is not used. An https origin only
+    /// (an optional port, one trailing slash allowed); anything else stops the
+    /// site at startup, see <see cref="PulseAnalyticsOptionsValidator"/>.
+    /// </summary>
+    public string Server { get; set; } = string.Empty;
 }

@@ -180,7 +180,17 @@ right tag is the whole mechanism:
 - **CI and tracking exist since 09-11-2026** (Woodpecker; the NuGet release is
   tracked with the other store listings).
 
-## ✅ Verified against a real install (14-10-2026, re-run 09-11-2026)
+## ✅ Verified against a real install (14-10-2026, re-run 09-11-2026 and 10-12-2026)
+
+**Re-run 10-12-2026 for 1.2.0, the `Server` option** (Pulse Community Edition), on
+Umbraco **17.9.0** and **18.4.0** (resolved `Umbraco.Cms.Core`, .NET SDK 10.0.404), with
+`--mutate`: 12 of 12 on each. The new cases: an empty `Server` gives the same tag byte
+for byte; a `Server` gives `<server>/script.js` with `data-api="<server>"` and wins over
+`ApiOrigin`; and a `Server` that is not an https origin stops the site at startup with
+`PulseAnalytics:Server '<value>' cannot be used. ...`. `dotnet test`: 82 tests (CI
+asserts at least 40). ⚠️ The 17 run reported that `Umbraco.Templates@19.0.0` exists;
+Umbraco 19 was not run, and the Marketplace lists this package for it because the
+dependency has no upper bound, so run the gate on 19 before the next release.
 
 **Re-run 09-11-2026** on Umbraco 17.8.1 and 18.3.1 (templates of the same
 versions, .NET SDK 10.0.403), plain and `--mutate`: all green, with the
